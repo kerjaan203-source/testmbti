@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dasbor Admin - Rekrutmen MBTI</title>
+    <!-- Memuat Library jsPDF untuk Cetak PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        :root {
+            --primary: #1a365d;
+            --secondary: #3182ce;
+            --bg: #f4f6f9;
+        }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: var(--bg); margin: 0; padding: 20px; }
+        
+        /* Layar Login PIN */
+        #login-screen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8); display: flex; justify-content: center; align-items: center; z-index: 1000;
+        }
+        .login-box {
+            background: white; padding: 30px; border-radius: 8px; text-align: center; width: 300px;
+        }
+        .login-box input {
+            width: 100%; padding: 10px; margin: 15px 0; font-size: 20px; text-align: center;
+            border: 2px solid var(--secondary); border-radius: 6px; box-sizing: border-box;
+        }
+        .login-box button {
+            background: var(--secondary); color: white; border: none; padding: 10px 20px;
+            font-size: 16px; border-radius: 6px; cursor: pointer; width: 100%;
+        }
+
+        /* Dasbor Utama */
+        #dashboard { display: none; max-width: 1000px; margin: 0 auto; }
+        .header { background: var(--primary); color: white; padding: 20px; border-radius: 8px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; }
+        table { width: 100%; border-collapse: collapse; background: white; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        th, td { padding: 12px 15px; text-align: left; border-bottom: 1px solid #e2e8f0; }
+        th { background-color: #edf2f7; color: #4a5568; }
+        .btn-pdf { background: #e53e3e; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 12px; }
+        .btn-pdf:hover { background: #c53030; }
+    </style>
+</head>
+<body>
+
+    <!-- GERBANG LOGIN -->
+    <div id="login-screen">
+        <div class="login-box">
+            <h3 style="color:#1a365d; margin-top:0;">Akses Admin HR</h3>
+            <p style="font-size:14px; color:#718096;">Masukkan PIN untuk membuka data.</p>
+            <input type="password" id="pin-input" placeholder="****" maxlength="4">
+            <button onclick="cekPIN()">Buka Dasbor</button>
+        </div>
+    </div>
+
+    <!-- DASBOR UTAMA -->
+    <div id="dashboard">
+        <div class="header">
+            <h2 style="margin:0;">Dasbor Rekrutmen (Admin)</h2>
+            <button onclick="fetchData()" style="background:white; color:var(--primary); border:none; padding:8px 15px; border-radius:4px; cursor:pointer;">Segarkan Data</button>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Nama Pelamar</th>
+                    <th>Posisi</th>
+                    <th>Tanggal Apply</th>
+                    <th>Hasil MBTI</th>
+                    <th>Aksi</th>
+                </tr>
+            </thead>
+            <tbody id="tabel-body">
+                <tr><td colspan="5" style="text-align:center;">Mengambil data dari GitHub...</td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <script>
+        // ==========================================
+        // KONFIGURASI GITHUB API
+        // ==========================================
+        const GITHUB_USERNAME = "USERNAME_GITHUB_ANDA"; 
+        const GITHUB_REPO = "NAMA_REPO_ANDA"; 
+        const GITHUB_TOKEN = "ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
+
+        // ==========================================
+        // KAMUS KEPRIBADIAN MBTI (Untuk Laporan PDF)
+        // ==========================================
+        const kamusMBTI = {
+            "ESTJ": { tipe: "The Executive", kerja: "Sangat terorganisir, menghargai aturan, dan berorientasi pada target nyata. Suka mengambil peran kepemimpinan.", cocok: "Manajer operasional, supervisor, administrasi.", cara: "Sistematis, membuat to-do list, fokus efisiensi." },
+            "ENTJ": { tipe: "The Commander", kerja: "Pemimpin alami yang fokus pada visi jangka panjang dan efisiensi sistem kerja.", cocok: "Eksekutif, direktur, analis bisnis strategis.", cara: "Tegas, sangat logis, menyukai tantangan intelektual." },
+            "ESFJ": { tipe: "The Consul", kerja: "Sangat peduli pada keharmonisan tim dan memastikan kebutuhan rekan kerja terpenuhi.", cocok: "HRD, customer service, event organizer.", cara: "Kolaboratif, terstruktur, ramah dan empatik." },
+            "ENFJ": { tipe: "The Protagonist", kerja: "Inspirator yang luar biasa, mampu memotivasi tim untuk mencapai potensi terbaik mereka.", cocok: "Trainer, public relations, manajer SDM.", cara: "Karismatik, fokus pada pengembangan manusia." },
+            "ISTJ": { tipe: "The Logistician", kerja: "Pekerja keras yang faktual, detail, dan sangat patuh pada aturan/SOP perusahaan.", cocok: "Akuntan, auditor, staf administrasi, analis data.", cara: "Metodis, hati-hati, dapat diandalkan 100%." },
+            "INTJ": { tipe: "The Architect", kerja: "Pemikir strategis yang sangat mandiri, menyukai pemecahan masalah kompleks secara logis.", cocok: "Programmer, arsitek sistem, peneliti ahli.", cara: "Fokus pada visi masa depan, perfeksionis." },
+            "ISFJ": { tipe: "The Defender", kerja: "Pekerja di balik layar yang setia, hangat, dan sangat teliti menjaga kestabilan perusahaan.", cocok: "Perawat, staf pendukung, asisten eksekutif.", cara: "Praktis, protektif, dan menghindari konflik." },
+            "INFJ": { tipe: "The Advocate", kerja: "Idealis yang memiliki prinsip kuat, bekerja tidak hanya demi uang tapi demi makna.", cocok: "Konselor, penulis, pekerja sosial.", cara: "Intuitif, terorganisir, butuh ketenangan." },
+            "ESTP": { tipe: "The Entrepreneur", kerja: "Sangat enerjik, menyukai aksi nyata di lapangan daripada rapat teori di ruangan.", cocok: "Sales, marketing lapangan, negosiator.", cara: "Spontan, pengambil risiko, fleksibel." },
+            "ENTP": { tipe: "The Debater", kerja: "Pemikir cepat yang suka berdebat dan mencari celah ide baru. Sering membawa inovasi.", cocok: "Konsultan, pengusaha, agen kreatif.", cara: "Dinamis, cepat bosan dengan rutinitas." },
+            "ESFP": { tipe: "The Entertainer", kerja: "Membawa energi positif dan keceriaan di lingkungan kerja. Sangat pandai bergaul.", cocok: "Entertainer, tour guide, public speaker.", cara: "Praktis, sosial, membenci aturan kaku." },
+            "ENFP": { tipe: "The Campaigner", kerja: "Sangat antusias, kreatif, dan penuh ide liar yang bisa memajukan perusahaan.", cocok: "Marketing kreatif, content creator, desainer.", cara: "Multitasking, fleksibel, mudah beradaptasi." },
+            "ISTP": { tipe: "The Virtuoso", kerja: "Pemecah masalah praktis yang tangguh. Suka bekerja dengan alat atau data teknis.", cocok: "Teknisi, mekanik, analis forensik.", cara: "Mandiri, belajar dengan praktik langsung (hands-on)." },
+            "INTP": { tipe: "The Logician", kerja: "Penemu yang rasional dan objektif. Sangat kuat dalam menganalisis teori dan sistem.", cocok: "Data scientist, peneliti, programmer.", cara: "Logis, tidak terstruktur, fokus pada ide." },
+            "ISFP": { tipe: "The Adventurer", kerja: "Tenang, ramah, dan sangat estetis. Tidak suka lingkungan kerja yang penuh tekanan.", cocok: "Seniman, chef, desainer grafis.", cara: "Fleksibel, adaptif, bekerja sesuai mood dan passion." },
+            "INFP": { tipe: "The Mediator", kerja: "Sangat peduli, setia pada nilai pribadi, dan mampu melihat kebaikan dalam setiap orang.", cocok: "Penulis, HRD, desainer.", cara: "Bekerja dengan passion, menghindari persaingan." }
+        };
+
+        // ==========================================
+        // FUNGSI LOGIN PIN
+        // ==========================================
+        function cekPIN() {
+            const pin = document.getElementById('pin-input').value;
+            if(pin === "9999") {
+                document.getElementById('login-screen').style.display = "none";
+                document.getElementById('dashboard').style.display = "block";
+                fetchData(); // Panggil data setelah login berhasil
+            } else {
+                alert("PIN Salah! Akses Ditolak.");
+                document.getElementById('pin-input').value = "";
+            }
+        }
+
+        // ==========================================
+        // FUNGSI TARIK DATA DARI GITHUB ISSUES
+        // ==========================================
+        async function fetchData() {
+            const tableBody = document.getElementById('tabel-body');
+            tableBody.innerHTML = `<tr><td colspan="5" style="text-align:center;">Memuat data...</td></tr>`;
+
+            try {
+                const response = await fetch(`https://api.github.com/repos/${GITHUB_USERNAME}/${GITHUB_REPO}/issues?labels=data-pelamar&state=open`, {
+                    headers: { 'Authorization': `token ${GITHUB_TOKEN}` }
+                });
+                
+                const issues = await response.json();
+                tableBody.innerHTML = "";
+
+                if(issues.length === 0) {
+                    tableBody.innerHTML = `<tr><td colspan="5" style="text-align:center;">Belum ada pelamar.</td></tr>`;
+                    return;
+                }
+
+                issues.forEach(issue => {
+                    // Parsing data JSON dari body Issue
+                    const data = JSON.parse(issue.body);
+                    const tgl = new Date(data.tanggal_tes).toLocaleDateString('id-ID');
+                    
+                    // Simpan data raw ke dalam button agar bisa dikirim ke fungsi cetak PDF
+                    const rawDataStr = encodeURIComponent(JSON.stringify(data));
+
+                    tableBody.innerHTML += `
+                        <tr>
+                            <td><strong>${data.nama}</strong></td>
+                            <td>${data.posisi}</td>
+                            <td>${tgl}</td>
+                            <td><strong>${data.mbti}</strong></td>
+                            <td>
+                                <button class="btn-pdf" onclick="cetakPDF('${rawDataStr}')">Unduh PDF</button>
+                            </td>
+                        </tr>
+                    `;
+                });
+
+            } catch (error) {
+                console.error(error);
+                tableBody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:red;">Gagal mengambil data. Cek Token/Koneksi.</td></tr>`;
+            }
+        }
+
+        // ==========================================
+        // FUNGSI CETAK PDF (CLIENT-SIDE)
+        // ==========================================
+        function cetakPDF(rawDataStr) {
+            const data = JSON.parse(decodeURIComponent(rawDataStr));
+            const mbti = kamusMBTI[data.mbti] || { tipe: "Unknown", kerja: "-", cocok: "-", cara: "-" };
+            
+            // Inisialisasi jsPDF
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+
+            // Desain Header PDF
+            doc.setFillColor(26, 54, 93); // Warna Biru Primary
+            doc.rect(0, 0, 210, 30, 'F');
+            doc.setTextColor(255, 255, 255);
+            doc.setFontSize(16);
+            doc.setFont("helvetica", "bold");
+            doc.text("LAPORAN HASIL TES KEPRIBADIAN (MBTI)", 105, 18, null, null, "center");
+
+            // Data Diri
+            doc.setTextColor(0, 0, 0);
+            doc.setFontSize(12);
+            doc.text("INFORMASI PELAMAR", 15, 45);
+            doc.setFont("helvetica", "normal");
+            doc.setFontSize(10);
+            doc.text(`Nama Lengkap   : ${data.nama}`, 15, 55);
+            doc.text(`Tanggal Lahir  : ${data.tgl_lahir}`, 15, 62);
+            doc.text(`Posisi Dilamar : ${data.posisi}`, 15, 69);
+            doc.text(`Alamat         : ${data.alamat}`, 15, 76);
+            doc.text(`Tanggal Tes    : ${new Date(data.tanggal_tes).toLocaleString('id-ID')}`, 15, 83);
+
+            // Garis Pemisah
+            doc.setDrawColor(200, 200, 200);
+            doc.line(15, 90, 195, 90);
+
+            // Hasil Analisis
+            doc.setFontSize(12);
+            doc.setFont("helvetica", "bold");
+            doc.text("ANALISIS KEPRIBADIAN", 15, 100);
+            
+            doc.setFontSize(14);
+            doc.setTextColor(49, 130, 206); // Warna Biru Secondary
+            doc.text(`TIPE: ${data.mbti} (${mbti.tipe})`, 15, 110);
+            
+            doc.setTextColor(0, 0, 0);
+            doc.setFontSize(10);
+            
+            // Mengatur Text Wrap untuk deskripsi panjang
+            doc.setFont("helvetica", "bold");
+            doc.text("Di Tempat Kerja:", 15, 125);
+            doc.setFont("helvetica", "normal");
+            const textKerja = doc.splitTextToSize(mbti.kerja, 180);
+            doc.text(textKerja, 15, 132);
+
+            let nextY = 132 + (textKerja.length * 6) + 5;
+            
+            doc.setFont("helvetica", "bold");
+            doc.text("Posisi yang Cocok:", 15, nextY);
+            doc.setFont("helvetica", "normal");
+            const textCocok = doc.splitTextToSize(mbti.cocok, 180);
+            doc.text(textCocok, 15, nextY + 7);
+
+            nextY = nextY + 7 + (textCocok.length * 6) + 5;
+
+            doc.setFont("helvetica", "bold");
+            doc.text("Cara Kerja:", 15, nextY);
+            doc.setFont("helvetica", "normal");
+            const textCara = doc.splitTextToSize(mbti.cara, 180);
+            doc.text(textCara, 15, nextY + 7);
+
+            // Footer
+            doc.setFontSize(8);
+            doc.setTextColor(150, 150, 150);
+            doc.text("Dokumen ini digenerate secara otomatis oleh Sistem HRD.", 105, 280, null, null, "center");
+
+            // Simpan / Unduh Otomatis
+            const namaFile = `MBTI_${data.nama.replace(/\s+/g, '_')}.pdf`;
+            doc.save(namaFile);
+        }
+    </script>
+</body>
+</html>
